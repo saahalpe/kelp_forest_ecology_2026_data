@@ -6,6 +6,8 @@ library('pwr')
 library('janitor')
 library('ggplot2')
 library('googlesheets4')
+install.packages("betareg")
+library('betareg')
 
 
 #load data
@@ -18,17 +20,21 @@ kelp <- read_sheet("https://docs.google.com/spreadsheets/d/1xivguVxttXVC1Yz83h3K
 dissection <- read_sheet("https://docs.google.com/spreadsheets/d/1Wp6LemJsfO6sMovPOI-i-HT8lBvW8MMFQt_WZnWKsFw/edit?gid=0#gid=0",
                    sheet = "dissection") %>% janitor::clean_names()
 
+
+################################################################################
 #build dissection data
-dissect_build1 <- dissection%>%
-                mutate(location=ifelse(meter_mark!="190","persistent","transition")) 
+ dissect_build1 <- dissection%>%
+                  mutate(location = ifelse(meter_mark %in% c("190", "185", "180"),
+                         "transition", "persistent"))
 
 #build urchin swath data
 urchin_build1 <- benthic%>%
-               mutate(location=ifelse(meter_mark!="190","persistent","transition"))
-
+                mutate(location = ifelse(meter_mark %in% c("190", "185", "180"),
+                         "transition", "persistent"))
 #build kelp swath data
 kelp_build1 <- kelp%>%
-              mutate(location=ifelse(meter_mark!="190","persistent","transition"))
+              mutate(location = ifelse(meter_mark %in% c("190", "185", "180"),
+                         "transition", "persistent"))
 
 
 ################################################################################
@@ -84,5 +90,11 @@ urchin_mod1 <- lm(size_cm ~ location * species, data = urchin_build1)
 summary(urchin_mod1)
 anova(urchin_mod1)
 
+################################################################################
+#Effect coding
 
+model_glm <- glm(gsi_index ~ location * species,
+                 family = quasibinomial, link = "logit")
+
+summary(model)
 
