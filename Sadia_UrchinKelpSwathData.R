@@ -6,8 +6,9 @@ library('pwr')
 library('janitor')
 library('ggplot2')
 library('googlesheets4')
-install.packages("betareg")
 library('betareg')
+library('emmeans')
+librarian::shelf(viridis, janitor, betareg, hrbrthemes)
 
 
 #load data
@@ -38,24 +39,79 @@ kelp_build1 <- kelp%>%
 
 
 ################################################################################
+
+#set theme
+my_theme <-  theme(axis.text=element_text(size=12, color = "black"),
+                   axis.text.y = element_text(angle = 90, hjust = 0.5, color = "black"),
+                   axis.title=element_text(size=12, color = "black"),
+                   plot.tag=element_text(size=10, color = "black"),
+                   plot.title =element_text(size=12, face="bold", color = "black"),
+                   # Gridlines
+                   panel.grid.major = element_blank(),
+                   panel.grid.minor = element_blank(),
+                   panel.background = element_blank(),
+                   axis.line = element_line(colour = "black"),
+                   # Legend
+                   legend.key = element_blank(),
+                   legend.background = element_rect(fill=alpha('blue', 0)),
+                   legend.key.height = unit(1, "lines"),
+                   legend.text = element_text(size = 10, color = "black"),
+                   legend.title = element_text(size = 11, color = "black"),
+                   #legend.spacing.y = unit(0.75, "cm"),
+                   #facets
+                   strip.background = element_blank(),
+                   strip.text = element_text(size = 8 ,face="bold", color ="black"),
+)
+
+################################################################################
 #plot GSI by location and species
-p1 <- ggplot(dissect_build1, aes(x=location, y=gsi_index))+
-        geom_boxplot()
+p1 <- ggplot(dissect_build1, aes(x=location, y=gsi_index, fill = location))+
+        geom_boxplot() + 
+  #scale_fill_viridis(discrete = TRUE, alpha = 0.6) + 
+  scale_fill_manual(values = c("transition" = "#e6b400", "persistent" =  "#0B6643")) +
+  geom_jitter(color="black", size = 0.4, alpha = 0.9) + 
+  labs(y = "GSI Index",
+       x = "Location")+
+  theme_bw()+
+  my_theme
+ 
 p1
 
-p2 <- ggplot(dissect_build1, aes(x=location, y=gsi_index))+
+p2 <- ggplot(dissect_build1, aes(x=location, y=gsi_index, fill = location))+
       geom_boxplot()+
-      facet_wrap(~species)
+      facet_wrap(~species) +
+  #scale_fill_viridis(discrete = TRUE, alpha = 0.6) + 
+  scale_fill_manual(values = c("transition" = "#e6b400", "persistent" =  "#0B6643")) +
+  geom_jitter(color="black", size = 0.4, alpha = 0.9) + 
+  labs(y = "GSI Index",
+       x = "Location")+
+  theme_bw()+
+  my_theme
 p2
 
 #plot urchin size by location and species
-p3 <- ggplot(urchin_build1, aes(x=location, y=size_cm))+
-    geom_boxplot()
+
+p3 <- ggplot(urchin_build1, aes(x=location, y=size_cm, fill = location))+
+    geom_boxplot() +
+  #scale_fill_viridis(discrete = TRUE, alpha = 0.6) + 
+  scale_fill_manual(values = c("transition" = "#e6b400", "persistent" =  "#0B6643")) + 
+  geom_jitter(color="black", size = 0.4, alpha = 0.9) + 
+  labs(y = "Urchin Test Size",
+       x = "Location") +
+  theme_bw()+
+  my_theme
 p3
 
-p4 <- ggplot(urchin_build1, aes(x=location, y=size_cm))+
+p4 <- ggplot(urchin_build1, aes(x=location, y=size_cm, fill = location))+
       geom_boxplot()+
-      facet_wrap(~species)
+      facet_wrap(~species) + 
+  #scale_fill_viridis(discrete = TRUE, alpha = 0.6) + 
+  scale_fill_manual(values = c("transition" = "#e6b400", "persistent" =  "#0B6643")) +
+  geom_jitter(color="black", size = 0.4, alpha = 0.9) + 
+  labs(y = "Urchin Test Size",
+       x = "Location") +
+  theme_bw()+
+  my_theme
 p4
 
 #plot kelp count by location
@@ -65,6 +121,37 @@ p <- ggplot(data = kelp, aes(x = meter_mark, y = macro_stipe_count))+
   geom_boxplot(aes(fill = meter_mark, group = meter_mark))
 p
 
+p1 <- ggplot(data = kelp_build1 %>%
+               filter(macro_stipe_count < 60), aes(x = location, y = macro_stipe_count))+
+  scale_fill_manual(values = c("transition" = "#e6b400", "persistent" =  "#0B6643")) +
+  geom_boxplot(aes(fill = location)) + 
+  geom_jitter(color = "black", size=0.4, alpha=0.9)+
+  labs(y = "Kelp Stipe Count",
+       x = "Location") +
+  theme_bw() + 
+  my_theme
+p1
+
+
+p2 <- ggplot(data = kelp_build1, aes(x= macro_stipe_count)) + 
+  geom_histogram(binwidth = 10, fill = "#4682B4", color = "white") +
+  labs(y = "Frequency",
+       x = "Kelp Stipe Count") +
+  theme_bw() +
+  my_theme
+p2
+
+p3 <- ggplot(data = kelp_build1, aes(x= macro_stipe_count)) + 
+  geom_histogram(binwidth = 10, fill = "#4682B4", color = "white") +
+  facet_wrap(~location) +
+  labs(y = "Frequency",
+       x = "Kelp Stipe Count") +
+  theme_bw() +
+  my_theme
+p3
+
+
+#the range of plant sizes are the same between p and t but there is a much larger frequency of small plants in t
 ################################################################################
 #model to test gonad significance
 gsi_mod1 <- lm(gsi_index ~ location * species, data = dissect_build1)
@@ -79,6 +166,7 @@ pairs(emm, adjust="tukey")
 kelp_mod1 <- lm(macro_stipe_count ~ location, data = kelp_build1)
 
 summary(kelp_mod1)
+anova(kelp_mod1)
 
 kelp_mod2 <- lm(number_individuals ~ location, data = kelp_build1)
 
@@ -92,9 +180,53 @@ anova(urchin_mod1)
 
 ################################################################################
 #Effect coding
+model_glm <- glm(gsi_index ~ location * species + behavior * location + species
+                 * behavior, family = quasibinomial(link = "logit"), data = dissect_build1)
 
-model_glm <- glm(gsi_index ~ location * species,
-                 family = quasibinomial, link = "logit")
 
-summary(model)
+dissect_build1$species  <- factor(dissect_build1$species,  levels = c("Red", "Purple"))
+dissect_build1$behavior <- factor(dissect_build1$behavior, levels = c("Exposed", "Concealed"))
+dissect_build1$location <- factor(dissect_build1$location, levels = c("transition", "persistent"))
 
+
+mod3 <- glm(gsi_index ~ species + behavior + species * behavior + location 
+            + species * location + behavior * location, data = dissect_build1,
+            #family = quasibinomial(link = "logit")
+            family = gaussian(link = "identity")
+            )
+
+summary(mod3)
+
+################################################################################
+# All main effects and two-way interactions; no three-way interaction
+#fixed_formula <- gsi_index ~ (species + behavior + location)^2
+
+#fit <- betareg(fixed_formula, data = dissect_build1, link = "logit", type = "ML")
+
+#summary(fit)
+################################################################################
+#residual plot
+#plot_df <- data.frame(location = dissect_build1$location,
+                      #residual = residuals(mod3, type = "response"))
+
+#ggplot(plot_df, aes(x=location, y = residual))+
+  #geom_boxplot()+
+  #geom_hline(yintercept = 0, linetype = "dashed")+
+  #labs(x= "Location", y = "Residual for GSI")+
+  #theme_classic()
+################################################################################
+#dont use this graph, response variable
+#plot(loc_emm, comparisons = "TRUE")
+################################################################################
+#Estimated GSI mean vs location plot
+loc_emm <- emmeans(mod3, ~location, mode = "response")
+
+emm.df <- data.frame(loc_emm)
+
+ggplot(emm.df, aes(x = location, y = emmean))+
+  geom_pointrange(aes(ymin = lower.CL, ymax = upper.CL))+
+  labs(x = "Location", y = "GSI Index")+
+  theme_classic() +
+  my_theme
+#we have to interpret the relationship between these means within the context of
+#the model considering all the factors
