@@ -8,7 +8,7 @@ library('ggplot2')
 library('googlesheets4')
 library('betareg')
 library('emmeans')
-librarian::shelf(viridis, janitor, betareg, hrbrthemes)
+librarian::shelf(viridis, janitor, betareg, hrbrthemes, ggpubr, emmeans, googlesheets4, janitor, pwr, dplyr, tidyverse)
 
 
 #load data
@@ -24,7 +24,7 @@ dissection <- read_sheet("https://docs.google.com/spreadsheets/d/1Wp6LemJsfO6sMo
 
 ################################################################################
 #build dissection data
- dissect_build1 <- dissection%>%
+dissect_build1 <- dissection%>%
                   mutate(location = ifelse(meter_mark %in% c("190", "185", "180"),
                          "transition", "persistent"))
 
@@ -35,7 +35,9 @@ urchin_build1 <- benthic%>%
 #build kelp swath data
 kelp_build1 <- kelp%>%
               mutate(location = ifelse(meter_mark %in% c("190", "185", "180"),
-                         "transition", "persistent"))
+                         "transition", "persistent"),
+                     segment_num = ifelse(transect_segment == "1-10", "10",
+                                          ifelse(transect_segment == "10-20", "20", "30")))
 
 
 ################################################################################
@@ -60,7 +62,7 @@ my_theme <-  theme(axis.text=element_text(size=12, color = "black"),
                    #legend.spacing.y = unit(0.75, "cm"),
                    #facets
                    strip.background = element_blank(),
-                   strip.text = element_text(size = 8 ,face="bold", color ="black"),
+                   strip.text = element_text(size = 12 ,face="bold", color ="black"),
 )
 
 ################################################################################
@@ -70,7 +72,7 @@ p1 <- ggplot(dissect_build1, aes(x=location, y=gsi_index, fill = location))+
   #scale_fill_viridis(discrete = TRUE, alpha = 0.6) + 
   scale_fill_manual(values = c("transition" = "#e6b400", "persistent" =  "#0B6643")) +
   geom_jitter(color="black", size = 0.4, alpha = 0.9) + 
-  labs(y = "GSI Index",
+  labs(y = "Gonadosomatic Index",
        x = "Location")+
   theme_bw()+
   my_theme
@@ -83,7 +85,7 @@ p2 <- ggplot(dissect_build1, aes(x=location, y=gsi_index, fill = location))+
   #scale_fill_viridis(discrete = TRUE, alpha = 0.6) + 
   scale_fill_manual(values = c("transition" = "#e6b400", "persistent" =  "#0B6643")) +
   geom_jitter(color="black", size = 0.4, alpha = 0.9) + 
-  labs(y = "GSI Index",
+  labs(y = "Gonadosomatic Index",
        x = "Location")+
   theme_bw()+
   my_theme
@@ -108,6 +110,11 @@ p4 <- ggplot(urchin_build1, aes(x=location, y=size_cm, fill = location))+
   #scale_fill_viridis(discrete = TRUE, alpha = 0.6) + 
   scale_fill_manual(values = c("transition" = "#e6b400", "persistent" =  "#0B6643")) +
   geom_jitter(color="black", size = 0.4, alpha = 0.9) + 
+  #ggpubr::stat_compare_means(
+    #comaparisons = list(c("persistent", "transition")), 
+    #method = "t.test", 
+    #label = "p.signif"
+  #)+
   labs(y = "Urchin Test Size",
        x = "Location") +
   theme_bw()+
@@ -151,6 +158,37 @@ p3 <- ggplot(data = kelp_build1, aes(x= macro_stipe_count)) +
 p3
 
 
+g1 <- ggplot(kelp_den, aes(y = kelp_stipe_den, fill = location)) + 
+  geom_boxplot() +
+  scale_fill_manual(values = c("transition" = "#e6b400", "persistent" =  "#0B6643")) +
+  labs(y = "Mean Kelp Density (per m^2)", x = "Location") +
+  theme_bw() +
+  my_theme
+g1
+
+g2 <- ggplot(kelp_den, aes(y = kelp_stipe_t, fill = location)) + 
+  geom_boxplot() +
+  scale_fill_manual(values = c("transition" = "#e6b400", "persistent" =  "#0B6643")) +
+  labs(y = "Kelp Stipe Count", x = "Location") +
+  theme_bw() +
+  my_theme
+g2
+
+g3 <- ggplot(kelp_den, aes(y = kelp_ind_t, fill = location)) + 
+  geom_boxplot() +
+  scale_fill_manual(values = c("transition" = "#e6b400", "persistent" =  "#0B6643")) +
+  labs(y = "Kelp Individual Count", x = "Location") +
+  theme_bw() +
+  my_theme
+g3
+
+g1 <- g1 + theme(axis.title.x = element_blank())
+g2 <- g2 + theme(axis.title.x = element_blank())
+g3 <- g3 + theme(axis.title.x = element_blank())
+
+ggpubr::ggarrange(g1, g2, g3, nrow=1, common.legend = TRUE) 
+ 
+
 #the range of plant sizes are the same between p and t but there is a much larger frequency of small plants in t
 ################################################################################
 #model to test gonad significance
@@ -161,6 +199,13 @@ anova(gsi_mod1)
 emm <- emmeans::emmeans(gsi_mod1, ~ location | species)
 pairs(emm, adjust="tukey")
 
+gsi_mod2 <- lm(gsi_index ~ species, data = dissect_build1)
+
+anova(gsi_mod2)
+
+gsi_mod3 <- lm(gsi_index ~ behavior, data = dissect_build1)
+
+anova(gsi_mod3)
 
 #model to test kelp density significance
 kelp_mod1 <- lm(macro_stipe_count ~ location, data = kelp_build1)
@@ -172,11 +217,39 @@ kelp_mod2 <- lm(number_individuals ~ location, data = kelp_build1)
 
 summary(kelp_mod2)
 
+#density
+
+kelp_den <- kelp_build1%>%
+          group_by(location, transect, segment_num) %>%
+          dplyr::summarise(kelp_stipe_den = mean(macro_stipe_count),
+                           kelp_ind_den = mean(number_individuals),
+                           kelp_stipe_t = sum(macro_stipe_count),
+                           kelp_ind_t = sum(number_individuals))
+
+
 #model to test urchin swath data
 urchin_mod1 <- lm(size_cm ~ location * species, data = urchin_build1)
 
 summary(urchin_mod1)
 anova(urchin_mod1)
+
+
+#size and location
+t.test(size_cm ~ location, data = subset(urchin_build1, species == "purple"))
+t.test(size_cm ~ location, data = subset(urchin_build1, species == "red"))
+
+
+
+#behavior and location using dissection data
+with(subset(dissect_build1, species == "Purple"), fisher.test(table(behavior, location)))
+
+with(subset(dissect_build1, species == "Red"), fisher.test(table(behavior, location)))
+
+chisq.test(table(dissect_build1$behavior, dissect_build1$location))
+with(subset(dissect_build1, species == "Purple"), chisq.test(table(dissect_build1$behavior, dissect_build1$location)))
+
+with(subset(dissect_build1, species == "Red"), chisq.test(table(dissect_build1$behavior, dissect_build1$location)))
+#not significant
 
 ################################################################################
 #Effect coding
@@ -225,7 +298,7 @@ emm.df <- data.frame(loc_emm)
 
 ggplot(emm.df, aes(x = location, y = emmean))+
   geom_pointrange(aes(ymin = lower.CL, ymax = upper.CL))+
-  labs(x = "Location", y = "GSI Index")+
+  labs(x = "Location", y = "Gonadosomatic Index")+
   theme_classic() +
   my_theme
 #we have to interpret the relationship between these means within the context of
